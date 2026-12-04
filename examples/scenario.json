@@ -1,0 +1,320 @@
+{
+  "name": "prod-ingressclass-migration",
+  "description": "旧 IngressClass ingress-old -> 新控制器 ingress-new 的分批迁移；包含默认类切换、双控制器同域冲突、新控制器证书缺失/域名错误与批次回滚。纯离线输入，不连接 Kubernetes。",
+  "source_class": "ingress-old",
+  "target_class": "ingress-new",
+  "classes": [
+    {
+      "name": "ingress-old",
+      "controller": "nginx-old-controller",
+      "is_default": true
+    },
+    {
+      "name": "ingress-new",
+      "controller": "nginx-new-controller",
+      "is_default": false
+    }
+  ],
+  "controllers": [
+    {
+      "name": "nginx-old-controller",
+      "ingress_class": "ingress-old",
+      "ready": true,
+      "active": true,
+      "replicas": 3,
+      "tls_enabled": true
+    },
+    {
+      "name": "nginx-new-controller",
+      "ingress_class": "ingress-new",
+      "ready": true,
+      "active": true,
+      "replicas": 2,
+      "tls_enabled": true
+    }
+  ],
+  "secrets": [
+    {
+      "namespace": "app",
+      "name": "www-tls",
+      "domains": ["www.example.com"],
+      "valid": true,
+      "not_after": "2027-12-31T23:59:59Z"
+    },
+    {
+      "namespace": "app",
+      "name": "api-old-tls",
+      "domains": ["api.example.com"],
+      "valid": true,
+      "not_after": "2027-06-30T23:59:59Z"
+    },
+    {
+      "namespace": "app",
+      "name": "shop-old-tls",
+      "domains": ["shop.example.com"],
+      "valid": true
+    },
+    {
+      "namespace": "app",
+      "name": "billing-old-tls",
+      "domains": ["billing.example.com"],
+      "valid": true
+    },
+    {
+      "namespace": "app",
+      "name": "default-tls",
+      "domains": ["default.example.com"],
+      "valid": true
+    },
+    {
+      "namespace": "app",
+      "name": "shop-tls",
+      "domains": ["shop.example.org"],
+      "valid": true
+    }
+  ],
+  "ingresses": [
+    {
+      "namespace": "app",
+      "name": "www",
+      "ingress_class": "ingress-old",
+      "rules": [
+        {
+          "host": "www.example.com",
+          "paths": [
+            {"path": "/", "path_type": "Prefix", "backend": "www-svc:80"}
+          ]
+        }
+      ],
+      "tls": [
+        {"hosts": ["www.example.com"], "secret_name": "www-tls"}
+      ]
+    },
+    {
+      "namespace": "app",
+      "name": "console",
+      "ingress_class": "ingress-old",
+      "rules": [
+        {
+          "host": "console.example.com",
+          "paths": [
+            {"path": "/", "path_type": "Prefix", "backend": "console-svc:80"}
+          ]
+        }
+      ],
+      "tls": []
+    },
+    {
+      "namespace": "app",
+      "name": "api-v2",
+      "ingress_class": "ingress-old",
+      "rules": [
+        {
+          "host": "api.example.com",
+          "paths": [
+            {"path": "/", "path_type": "Prefix", "backend": "api-v2-svc:80"}
+          ]
+        }
+      ],
+      "tls": [
+        {"hosts": ["api.example.com"], "secret_name": "api-old-tls"}
+      ]
+    },
+    {
+      "namespace": "app",
+      "name": "api-legacy",
+      "ingress_class": "ingress-old",
+      "rules": [
+        {
+          "host": "api.example.com",
+          "paths": [
+            {"path": "/", "path_type": "Prefix", "backend": "api-old-svc:80"}
+          ]
+        }
+      ],
+      "tls": [
+        {"hosts": ["api.example.com"], "secret_name": "api-old-tls"}
+      ]
+    },
+    {
+      "namespace": "app",
+      "name": "shop",
+      "ingress_class": "ingress-old",
+      "rules": [
+        {
+          "host": "shop.example.com",
+          "paths": [
+            {"path": "/", "path_type": "Prefix", "backend": "shop-svc:80"}
+          ]
+        }
+      ],
+      "tls": [
+        {"hosts": ["shop.example.com"], "secret_name": "shop-old-tls"}
+      ]
+    },
+    {
+      "namespace": "app",
+      "name": "billing",
+      "ingress_class": "ingress-old",
+      "rules": [
+        {
+          "host": "billing.example.com",
+          "paths": [
+            {"path": "/", "path_type": "Prefix", "backend": "billing-svc:80"}
+          ]
+        }
+      ],
+      "tls": [
+        {"hosts": ["billing.example.com"], "secret_name": "billing-old-tls"}
+      ]
+    },
+    {
+      "namespace": "app",
+      "name": "default-app",
+      "ingress_class": null,
+      "rules": [
+        {
+          "host": "default.example.com",
+          "paths": [
+            {"path": "/", "path_type": "Prefix", "backend": "default-svc:80"}
+          ]
+        }
+      ],
+      "tls": [
+        {"hosts": ["default.example.com"], "secret_name": "default-tls"}
+      ]
+    }
+  ],
+  "batches": [
+    {
+      "id": "b1-core",
+      "order": 1,
+      "ingresses": ["app/www", "app/console"],
+      "target_class": "ingress-new",
+      "source_class": "ingress-old",
+      "status": "planned"
+    },
+    {
+      "id": "b2-api",
+      "order": 2,
+      "ingresses": ["app/api-v2"],
+      "target_class": "ingress-new",
+      "source_class": "ingress-old",
+      "status": "planned"
+    },
+    {
+      "id": "b3-shop",
+      "order": 3,
+      "ingresses": ["app/shop", "app/billing"],
+      "target_class": "ingress-new",
+      "source_class": "ingress-old",
+      "status": "planned"
+    }
+  ],
+  "events": [
+    {
+      "time": "t1",
+      "type": "default_class_changed",
+      "class": "ingress-new"
+    },
+    {
+      "time": "t2",
+      "type": "batch_started",
+      "batch": "b1-core"
+    },
+    {
+      "time": "t3",
+      "type": "ingress_updated",
+      "ingress": "app/www",
+      "ingress_class": "ingress-new"
+    },
+    {
+      "time": "t3",
+      "type": "ingress_updated",
+      "ingress": "app/console",
+      "ingress_class": "ingress-new"
+    },
+    {
+      "time": "t3",
+      "type": "batch_completed",
+      "batch": "b1-core"
+    },
+    {
+      "time": "t4",
+      "type": "batch_started",
+      "batch": "b2-api"
+    },
+    {
+      "time": "t4",
+      "type": "ingress_updated",
+      "ingress": "app/api-v2",
+      "ingress_class": "ingress-new",
+      "tls": [
+        {"hosts": ["api.example.com"], "secret_name": "api-new-tls"}
+      ]
+    },
+    {
+      "time": "t4",
+      "type": "batch_completed",
+      "batch": "b2-api"
+    },
+    {
+      "time": "t5",
+      "type": "batch_started",
+      "batch": "b3-shop"
+    },
+    {
+      "time": "t5",
+      "type": "ingress_updated",
+      "ingress": "app/shop",
+      "ingress_class": "ingress-new",
+      "tls": [
+        {"hosts": ["shop.example.com"], "secret_name": "shop-tls"}
+      ]
+    },
+    {
+      "time": "t5",
+      "type": "ingress_updated",
+      "ingress": "app/billing",
+      "ingress_class": "ingress-new",
+      "tls": [
+        {"hosts": ["billing.example.com"], "secret_name": "billing-tls"}
+      ]
+    },
+    {
+      "time": "t5",
+      "type": "batch_completed",
+      "batch": "b3-shop"
+    },
+    {
+      "time": "t6",
+      "type": "secret_added",
+      "namespace": "app",
+      "name": "api-new-tls",
+      "domains": ["api.example.com"],
+      "valid": true
+    },
+    {
+      "time": "t7",
+      "type": "rollback",
+      "scope": "batch",
+      "batch": "b3-shop"
+    },
+    {
+      "time": "t7",
+      "type": "ingress_updated",
+      "ingress": "app/shop",
+      "tls": [
+        {"hosts": ["shop.example.com"], "secret_name": "shop-old-tls"}
+      ]
+    },
+    {
+      "time": "t7",
+      "type": "ingress_updated",
+      "ingress": "app/billing",
+      "tls": [
+        {"hosts": ["billing.example.com"], "secret_name": "billing-old-tls"}
+      ]
+    }
+  ]
+}

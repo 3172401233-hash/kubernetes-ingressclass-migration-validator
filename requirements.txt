@@ -1,0 +1,3 @@
+# This project uses only the Python 3.8.2+ standard library.
+# No third-party packages (in particular no kubernetes client) are required
+# because the validator is fully offline and consumes declarative JSON input.
